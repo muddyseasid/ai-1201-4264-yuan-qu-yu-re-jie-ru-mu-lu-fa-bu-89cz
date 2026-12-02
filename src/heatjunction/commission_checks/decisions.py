@@ -11,6 +11,8 @@ def evaluate_capacity(frame, policies):
     lower, upper = (sizing.values[k] for k in ('low', 'high'))
     desired = number(frame.demand.junction_specs.get('heat_kw', lower), 'heat_kw', 0, 1_000_000)
     allowance = desired * (1 + sizing.values['margin'])
+    frame.internal['commission_envelope'] = {'low': lower, 'high': upper, 'margin': sizing.values['margin'],
+                                             'desired': desired, 'allowance': allowance}
     if desired < lower or allowance > upper:
         for reference in tuple(frame.usable_couplings):
             frame.reject(reference, 'flow_not_commissioned')

@@ -9,6 +9,9 @@ def evaluate_window(frame, policies):
         return
     calendar = windows[0]
     contract = calendar.values
+    # Hand the active contract to later stages so takeover planning uses the same
+    # span/cutoff that produced each candidate's itinerary.
+    frame.internal['supply_contract'] = dict(contract)
     wanted = instant(frame.demand.junction_specs.get('dispatch_at', frame.demand.at), 'dispatch_at')
     # A request may reserve a future window, but the calendar cannot supply a past reservation.
     first = max(frame.demand.at, wanted)

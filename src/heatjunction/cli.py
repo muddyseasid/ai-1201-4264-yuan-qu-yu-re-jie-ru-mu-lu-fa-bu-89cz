@@ -30,6 +30,7 @@ def deliver(value):
 def trace_case(desk, sample):
     first = desk.publish(sample['seed'])
     normal = desk.lookup(sample['demand'])
+    paired = desk.lookup(sample['paired']) if 'paired' in sample else None
     damaged = desk.publish(sample['change'])
     degraded = desk.lookup(sample['degraded'])
     if EXPERIMENT:
@@ -39,7 +40,7 @@ def trace_case(desk, sample):
         outcome = None
     receipt = desk.publish(sample['restore'])
     restored = desk.lookup(sample['recheck'])
-    return {'installation': first, 'normal': normal, 'change': damaged, 'degraded': degraded,
+    return {'installation': first, 'normal': normal, 'paired': paired, 'change': damaged, 'degraded': degraded,
             'feedback': outcome, 'restore': receipt, 'recheck': restored, 'journal': desk.status()}
 
 

@@ -2,7 +2,7 @@
 
 # 园区余热接入目录发布
 
-园区能管调度员用它处理余热接入交接口备案，输出撤站后仍可检索的有效交接窗口。交接口重命名与物理撤站同时生效。
+园区能管调度员用它处理余热接入交接口备案，输出撤站后仍可检索的有效交接窗口。交接口重命名与物理撤站同时生效。查询填预计切换时刻（`switchover_at`）时，目录改为主备配对：低压损主站平时少耗电，备站要在切换时独自接下整单并供到原定完工，同走一段回水管的站不能成对。
 
 ## 终端演示
 
@@ -14,7 +14,9 @@ PYTHONPATH=src python3 -m heatjunction find-junction sample_data/request.json
 PYTHONPATH=src python3 -m heatjunction status
 ```
 
-`demo` 在临时库跑完初始发布、增量、降级、回滚和复查。`seed`、`publish`、`find-junction` 与 `status` 则共享 `--db` 所指的 SQLite 台账，进程重启可继续使用。首次样本发布的预期版本为 0；同一个导入命令可以重复执行。
+`demo` 在临时库跑完初始发布、主备配对、增量、降级、回滚和复查。`seed`、`publish`、`find-junction` 与 `status` 则共享 `--db` 所指的 SQLite 台账，进程重启可继续使用。首次样本发布的预期版本为 0；同一个导入命令可以重复执行。
+
+常规查询按交接口逐站出单；把预计切换时刻写进查询（`facts.switchover_at` 或顶层 `switchover_at`，同义写法 `changeover_at`/`takeover_at`/`cutover_at`）则只交付一对主备。样本里的配对请求见 `sample_data/heat_interchange_register.json` 的 `paired` 段。
 
 ## 本机 API
 

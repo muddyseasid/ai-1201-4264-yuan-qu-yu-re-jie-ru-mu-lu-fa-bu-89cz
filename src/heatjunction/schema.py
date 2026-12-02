@@ -102,12 +102,19 @@ class HeatDispatch:
 
     @classmethod
     def parse(cls, raw, actor=None):
-        unknown = raw.keys() - {'query', 'at', 'actor', 'scope', 'limit', 'facts', 'thread'}
+        allowed = {'query', 'at', 'actor', 'scope', 'limit', 'facts', 'thread', 'switchover_at', *SWITCHOVER_ALIASES}
+        unknown = raw.keys() - allowed
         if unknown:
             raise ContractError('unknown_request_field', min(unknown))
         junction_specs = raw.get('facts', {})
         if not isinstance(junction_specs, dict) or len(junction_specs) > 24:
             raise ContractError('invalid_facts', 'facts must be an object with at most 24 fields')
+        # 预计切换时刻允许写在 facts 里，也可直接作为顶层字段；两处同给时须一致。
+        for name in ('switchover_at', *SWITCHOVER_ALIASES):
+            if name in raw:
+                if 'switchover_at' in junction_specs and junction_specs['switchover_at'] != raw[name]:
+                    raise ContractError('duplicate_business_field', name)
+                junction_specs = junction_specs | {'switchover_at': raw[name]}
         claimed_actor = raw.get('actor', actor or 'operator')
         if actor is not None and claimed_actor != actor:
             raise ContractError('actor_mismatch', 'the request actor is determined by the gateway')
@@ -189,7 +196,18 @@ def measurements(raw, name):
     return tuple(amount(edge, name, .1, 2000, 2) for edge in raw)
 
 
+SWITCHOVER_ALIASES = ('changeover_at', 'takeover_at', 'cutover_at', 'handover_at',
+                      'switchover', 'switch_time', 'switchover_time', 'takeover_time')
+
+
 def validate_request_filters(submitted):
+    submitted = dict(submitted)
+    # 预计切换时刻用统一键名保存；常见同义写法归一到 switchover_at。
+    for alias in SWITCHOVER_ALIASES:
+        if alias in submitted:
+            if 'switchover_at' in submitted:
+                raise ContractError('duplicate_business_field', alias)
+            submitted['switchover_at'] = submitted.pop(alias)
     checked = {}
     if 'heat_kw' in submitted:
         heat_kw = submitted['heat_kw']
@@ -200,6 +218,9 @@ def validate_request_filters(submitted):
     if 'dispatch_at' in submitted:
         dispatch_at = submitted['dispatch_at']
         checked['dispatch_at'] = instant(dispatch_at, 'dispatch_at')
+    if 'switchover_at' in submitted:
+        switchover_at = submitted['switchover_at']
+        checked['switchover_at'] = instant(switchover_at, 'switchover_at')
     if 'priority_feed' in submitted:
         priority_feed = submitted['priority_feed']
         checked['priority_feed'] = boolean(priority_feed, 'priority_feed')

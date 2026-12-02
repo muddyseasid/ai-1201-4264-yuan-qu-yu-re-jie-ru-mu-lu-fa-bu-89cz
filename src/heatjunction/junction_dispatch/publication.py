@@ -1,19 +1,26 @@
 from collections import Counter, defaultdict
 from heapq import heappop, heappush
 from .contracts import outlet
+from .pairing import plan_pair
 
 def select_representatives(frame, versions):
     settings = outlet(frame,versions)
-    by_group = defaultdict(list)
+    usable = []
     for ref, model in tuple(frame.usable_couplings.items()):
         if model.score < settings.min_score:
             frame.reject(ref, 'below_evidence_floor')
             continue
         evidence = result_record(model,frame)
         if validate_proof(evidence,frame):
-            by_group[model.group].append((model,evidence))
+            usable.append((model,evidence))
         else:
             frame.reject(ref,'publication_evidence_missing')
+    switchover = frame.demand.junction_specs.get('switchover_at')
+    if switchover is not None:
+        return select_pair(frame, settings, usable, switchover)
+    by_group = defaultdict(list)
+    for model, evidence in usable:
+        by_group[model.group].append((model,evidence))
     candidates = []
     for group, packets in by_group.items():
         packets.sort(key=lambda pair: operational_priority(pair[0],frame))
@@ -27,6 +34,37 @@ def select_representatives(frame, versions):
     if len(delivered) < settings.fields.get('minimum_choices',0) or (primary and not any(x['group']==primary for x in delivered)):
         frame.closure_reasons['coverage_below_publication_minimum'] += 1
     return finalize(frame,settings,delivered)
+
+
+def select_pair(frame, settings, usable, switchover):
+    """预计切换时刻的查询只交付一对还能按时接班的主备交接口。"""
+    models = [model for model, _ in usable]
+    evidence_by_ref = {model.ref: evidence for model, evidence in usable}
+    pair, primary, standby, notes = plan_pair(frame, models, switchover)
+    if pair is None:
+        for reason, count in notes.items():
+            frame.closure_reasons[reason] += count
+        frame.junction_offers = []
+        frame.energy_trace['decision'] = 'find-junction_pair_no_action'
+        frame.energy_trace['pairing'] = {'switchover_at': switchover, 'status': 'no_pair',
+                                         'reasons': dict(sorted(notes.items()))}
+        return frame
+    delivered = []
+    for role, member in (('primary', primary), ('standby', standby)):
+        record = evidence_by_ref[member.ref] | {'role': role}
+        delivered.append(record)
+    selected = {primary.ref, standby.ref}
+    for model in models:
+        if model.ref not in selected:
+            frame.closure_reasons['pair_not_selected'] += 1
+    frame.junction_offers = delivered
+    frame.energy_trace['decision'] = 'find-junction_pair_ready'
+    frame.energy_trace['publication'] = settings.ref
+    frame.energy_trace['pairing'] = pair | {'status': 'paired', 'reasons': dict(sorted(notes.items()))}
+    attach_bundle(frame)
+    publication_record(frame)
+    return frame
+
 
 
 def operational_priority(option, frame):
@@ -49,6 +87,8 @@ RESULT_KEYS = ('manifold', 'transfer_path', 'operating_slack', 'itinerary', 'rec
 def result_record(entry, frame):
     record = entry.deliver(RESULT_KEYS)
     record['junction_offer'] = {'coupling': entry.junction_specs.get('manifold'), 'window': entry.junction_specs.get('itinerary'), 'unused_kw': entry.junction_specs.get('operating_slack')}
+    if 'transfer_cost' in entry.junction_specs:
+        record['transfer_cost'] = entry.junction_specs['transfer_cost']
     return record
 
 

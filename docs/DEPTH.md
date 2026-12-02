@@ -10,7 +10,7 @@
 | M4 commission_checks | 检验交接口剩余热负荷且拒绝过低流量 | `commission_checks.service` | `src/heatjunction/commission_checks/decisions.py` `src/heatjunction/commission_checks/contracts.py` | `tests/test_commission_checks.py` |
 | M5 supply_window | 供热窗口容得下完整换热任务 | `supply_window.service` | `src/heatjunction/supply_window/decisions.py` `src/heatjunction/supply_window/contracts.py` | `tests/test_supply_window.py` |
 | M6 closure_notices | 撤站现场公告覆盖掉历史目录 | `closure_notices.service` | `src/heatjunction/closure_notices/decisions.py` `src/heatjunction/closure_notices/contracts.py` | `tests/test_closure_notices.py` |
-| M7 junction_dispatch | 按交付门槛生成业务动作，附参考数据和诊断。 | `junction_dispatch.service` | `src/heatjunction/junction_dispatch/publication.py` `src/heatjunction/junction_dispatch/contracts.py` | `tests/test_junction_dispatch.py` |
+| M7 junction_dispatch | 按交付门槛生成业务动作，附参考数据和诊断；填预计切换时刻时改为主备配对。 | `junction_dispatch.service` | `src/heatjunction/junction_dispatch/publication.py` `src/heatjunction/junction_dispatch/pairing.py` `src/heatjunction/junction_dispatch/contracts.py` | `tests/test_junction_dispatch.py` `tests/test_primary_standby_pairing.py` |
 
 ## 边界回归
 
@@ -26,3 +26,7 @@
 | TRAP-20 | 存在环时只保留已经确定的最短合法路径。 | `src/heatjunction/pipe_transfers/transitions.py` | `tests/test_pipe_transfers.py::TestBusinessRules::test_transfer_cycle` |
 | TRAP-36 | 封顶等于下限时计算有效余量，禁止除零。 | `src/heatjunction/commission_checks/decisions.py` | `tests/test_commission_checks.py::TestBusinessRules::test_degenerate_capacity_range` |
 | TRAP-23 | 档期结束端点不能排入新任务。 | `src/heatjunction/supply_window/decisions.py` | `tests/test_supply_window.py::TestBusinessRules::test_exclusive_end` |
+| TRAP-62 | 预计切换时刻落在主站窗口内才出对；主站按压损从低到高，低压损主站平时少耗电。 | `src/heatjunction/junction_dispatch/pairing.py` | `tests/test_primary_standby_pairing.py::TestPrimaryStandbyPairing::test_low_loss_primary_pairs_with_capacity_standby` |
+| TRAP-63 | 只够满负荷的备站切换时负荷稍涨就断供，须严格留有切换余量。 | `src/heatjunction/junction_dispatch/pairing.py` | `tests/test_primary_standby_pairing.py::TestPrimaryStandbyPairing::test_standby_only_enough_for_full_load_is_eliminated` |
+| TRAP-64 | 主站与备站接入点相同或换热线共用管段即同一段回水管，不能成对。 | `src/heatjunction/junction_dispatch/pairing.py` | `tests/test_primary_standby_pairing.py::TestPrimaryStandbyPairing::test_pair_sharing_a_transfer_segment_is_refused` |
+| TRAP-65 | 供热窗口改版后备站接不完剩余换热（供不到原定完工）的搭配失效，只推荐还能按时接班的一对。 | `src/heatjunction/junction_dispatch/pairing.py` | `tests/test_primary_standby_pairing.py::TestPrimaryStandbyPairing::test_standby_must_cover_original_completion` |

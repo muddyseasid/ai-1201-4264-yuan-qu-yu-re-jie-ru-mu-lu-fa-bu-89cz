@@ -4,10 +4,21 @@
 
 ## 业务请求
 
-- `POST /api/find-junction` 接受 `query`、`scope`、`limit`、`facts` 及可选 `thread`。`query` 最长 480 个字符，结果量上限 20。样本业务字段为 `heat_kw`, `return_from`, `dispatch_at`, `minimum_rated_kw`, `transfer_loss_limit`, `min_test_pressure`。
+- `POST /api/find-junction` 接受 `query`、`scope`、`limit`、`facts` 及可选 `thread`。`query` 最长 480 个字符，结果量上限 20。样本业务字段为 `heat_kw`, `return_from`, `dispatch_at`, `minimum_rated_kw`, `transfer_loss_limit`, `min_test_pressure`。查询里填 `switchover_at`（预计切换时刻，可写在 `facts` 或顶层，接受 `changeover_at`/`takeover_at`/`cutover_at` 等同义写法）即进入主备配对口径。
 - `POST /api/releases` 接受 `command`、`expected`、`reason`、按模块传递的 `operations`、`withdrawals` 或独立 `restore`。每项变更全量替换同键记录，`{"ref":"物料标识","delete":true}` 删除原记录。相同命令重试返回原回执；以同一标识提交不同内容返回 409。
 - `GET /api/status` 返回已提交的版本号、当前模块摘要和最近 15 次发布。每条查询也记录版本、请求者和结果数量。有效期及窗口为 `[starts, ends)`，时间字段按 UTC 秒处理，样本用独立重放时钟。
 - 结果信用度与候选筛选属于业务规则。主要文本通道以标题、别名和原文的命中权重结合当前可见集合的逆文档频率打分；另一条按业务字段独立召回。秩融合对每路第 r 位累加 `权重 / (常数 + r)`，同分按记录号。窗口、权限、禁用和版本条件仍能淘汰命中项。
+
+## 主备配对
+
+给了 `switchover_at` 时，目录只交付一对主备交接口（`result` 两行，带 `role` 为 `primary`/`standby`），不再逐站出单：
+
+- 主站按平时压损 `manifold_loss` 从低到高选（低压损的主站平时少耗电），切换时刻须落在主站有效窗口内；压损相同的按交付优先次序与记录号定序。
+- 备站在切换时刻接手，并要供到主站原定完工：备站档期须覆盖 `[switchover_at, 主站 finish]`，完工不晚于备站档期截止；在合格的备站里优先余量最大的一站。
+- 备站须独自接下整单并留切换余量：`available_kw` 必须严格大于热负荷；有投运余量规则时还须覆盖带余量的整单（`heat_kw × (1 + margin)`）。只够满负荷的备站淘汰。
+- 主站与备站不能走同一段回水管：接入点（`manifold`）相同，或换热管线路径（`transfer_path`）共用任一管段，都视为同段，不能成对。
+- 供热窗口改版后若备站接不完剩余换热（剩余时长或档期截止不足），该搭配失效，目录只推荐还能按时接班的那一对。
+- 配对结论见 `context.pairing`（`status`、`primary`、`standby`、`switchover_at`、`supply_until`、`standby_capacity_kw`、`standby_headroom_kw`）。没有合格搭配时 `result` 为空，`context.decision` 为 `find-junction_pair_no_action`，原因码如 `standby_capacity_insufficient`、`shared_return_pipe`、`switchover_outside_window`、`turnaround_too_short`、`standby_should_be_primary`。
 
 ## 发布表字段
 
